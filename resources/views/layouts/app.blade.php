@@ -31,6 +31,7 @@
                     <a href="/#figures" class="text-sm font-medium text-[#666] hover:text-[#000000e6] transition-colors">Key Figures</a>
                     <a href="/#lessons" class="text-sm font-medium text-[#666] hover:text-[#000000e6] transition-colors">Lessons</a>
                     <a href="/#timeline" class="text-sm font-medium text-[#666] hover:text-[#000000e6] transition-colors">Timeline</a>
+                    <a href="/calendar" class="text-sm font-medium text-[#666] hover:text-[#000000e6] transition-colors">Calendar</a>
                 </div>
 
                 <a href="/#about" class="hidden md:inline-flex items-center px-5 py-2.5 bg-[#004370] text-white text-sm font-semibold rounded-full hover:bg-[#003359] transition-colors">
@@ -54,6 +55,7 @@
                 <a href="/#figures" class="block text-sm font-medium text-[#666] hover:text-[#000000e6]">Key Figures</a>
                 <a href="/#lessons" class="block text-sm font-medium text-[#666] hover:text-[#000000e6]">Lessons</a>
                 <a href="/#timeline" class="block text-sm font-medium text-[#666] hover:text-[#000000e6]">Timeline</a>
+                <a href="/calendar" class="block text-sm font-medium text-[#666] hover:text-[#000000e6]">Calendar</a>
             </div>
         </div>
     </nav>
