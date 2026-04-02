@@ -25,8 +25,101 @@ class CalendarController extends Controller
     ];
 
     /**
+     * Check if a Hijri year is a leap year (30-year cycle).
+     * Leap years: 2, 5, 7, 10, 13, 16, 18, 21, 24, 26, 29
+     */
+    private function isHijriLeapYear(int $year): bool
+    {
+        return in_array($year % 30, [2, 5, 7, 10, 13, 16, 18, 21, 24, 26, 29]);
+    }
+
+    /**
+     * Get the number of days in a specific Hijri month/year.
+     */
+    private function daysInHijriMonth(int $year, int $month): int
+    {
+        if ($month === 12 && $this->isHijriLeapYear($year)) {
+            return 30;
+        }
+
+        return $this->hijriMonths[$month]['days'];
+    }
+
+    /**
+     * Convert a Hijri date to a Julian Day Number using the tabular Islamic calendar.
+     */
+    private function hijriToJulianDay(int $year, int $month, int $day): int
+    {
+        return (int) floor((11 * $year + 3) / 30)
+             + 354 * $year
+             + 30 * $month
+             - (int) floor(($month - 1) / 2)
+             + $day
+             + 1948440
+             - 385;
+    }
+
+    /**
+     * Convert a Julian Day Number to a Gregorian date.
+     * Returns ['year' => int, 'month' => int, 'day' => int]
+     */
+    private function julianDayToGregorian(int $jd): array
+    {
+        $l = $jd + 68569;
+        $n = (int) floor(4 * $l / 146097);
+        $l = $l - (int) floor((146097 * $n + 3) / 4);
+        $i = (int) floor(4000 * ($l + 1) / 1461001);
+        $l = $l - (int) floor(1461 * $i / 4) + 31;
+        $j = (int) floor(80 * $l / 2447);
+        $day = $l - (int) floor(2447 * $j / 80);
+        $l = (int) floor($j / 11);
+        $month = $j + 2 - 12 * $l;
+        $year = 100 * ($n - 49) + $i + $l;
+
+        return ['year' => $year, 'month' => $month, 'day' => $day];
+    }
+
+    /**
+     * Convert Hijri date to Gregorian date string.
+     */
+    private function hijriToGregorian(int $year, int $month, int $day): array
+    {
+        $jd = $this->hijriToJulianDay($year, $month, $day);
+        $greg = $this->julianDayToGregorian($jd);
+
+        $gregMonthNames = [
+            1 => 'January', 2 => 'February', 3 => 'March', 4 => 'April',
+            5 => 'May', 6 => 'June', 7 => 'July', 8 => 'August',
+            9 => 'September', 10 => 'October', 11 => 'November', 12 => 'December',
+        ];
+
+        return [
+            'day'        => $greg['day'],
+            'month'      => $greg['month'],
+            'year'       => $greg['year'],
+            'month_name' => $gregMonthNames[$greg['month']],
+            'short'      => $greg['day'] . ' ' . substr($gregMonthNames[$greg['month']], 0, 3),
+            'full'       => $greg['day'] . ' ' . $gregMonthNames[$greg['month']] . ' ' . $greg['year'],
+        ];
+    }
+
+    /**
+     * Approximate current Hijri year from Gregorian year.
+     */
+    private function approximateCurrentHijriYear(): int
+    {
+        $gYear = (int) date('Y');
+        $gMonth = (int) date('n');
+        $gDay = (int) date('j');
+
+        // Approximate: Hijri year ≈ (Gregorian - 622) × (365.25 / 354.36667)
+        $approx = ($gYear + ($gMonth - 1) / 12 + ($gDay - 1) / 365 - 622) * (365.25 / 354.36667);
+
+        return (int) round($approx);
+    }
+
+    /**
      * Islamic events keyed by "month-day".
-     * Each entry has: title, type (birth, death, event, festival, battle), description.
      */
     private function getIslamicEvents(): array
     {
@@ -116,25 +209,49 @@ class CalendarController extends Controller
 
     public function index(Request $request)
     {
+        $currentHijriYear = $this->approximateCurrentHijriYear();
+
+        $selectedYear  = (int) $request->get('year', $currentHijriYear);
         $selectedMonth = (int) $request->get('month', 1);
+
+        // Clamp values
+        $selectedYear  = max(1, min(1500, $selectedYear));
         $selectedMonth = max(1, min(12, $selectedMonth));
 
-        $hijriMonths = $this->hijriMonths;
+        $hijriMonths  = $this->hijriMonths;
         $currentMonth = $hijriMonths[$selectedMonth];
-        $events = $this->getIslamicEvents();
+        $daysInMonth  = $this->daysInHijriMonth($selectedYear, $selectedMonth);
+        $events       = $this->getIslamicEvents();
 
-        // Build days array for the selected month
+        // Build days array with Gregorian conversion
         $days = [];
-        for ($day = 1; $day <= $currentMonth['days']; $day++) {
+        for ($day = 1; $day <= $daysInMonth; $day++) {
             $key = $selectedMonth . '-' . $day;
-            $days[$day] = $events[$key] ?? null;
+            $gregorian = $this->hijriToGregorian($selectedYear, $selectedMonth, $day);
+            $days[$day] = [
+                'event'     => $events[$key] ?? null,
+                'gregorian' => $gregorian,
+            ];
         }
 
+        // Gregorian range for this month
+        $gregStart = $days[1]['gregorian'];
+        $gregEnd   = $days[$daysInMonth]['gregorian'];
+
+        // Year range for the switcher (show 10 years around current)
+        $yearRange = range($currentHijriYear - 5, $currentHijriYear + 5);
+
         return view('calendar.index', [
-            'hijriMonths'   => $hijriMonths,
-            'selectedMonth' => $selectedMonth,
-            'currentMonth'  => $currentMonth,
-            'days'          => $days,
+            'hijriMonths'     => $hijriMonths,
+            'selectedMonth'   => $selectedMonth,
+            'selectedYear'    => $selectedYear,
+            'currentHijriYear' => $currentHijriYear,
+            'currentMonth'    => $currentMonth,
+            'daysInMonth'     => $daysInMonth,
+            'days'            => $days,
+            'gregStart'       => $gregStart,
+            'gregEnd'         => $gregEnd,
+            'yearRange'       => $yearRange,
         ]);
     }
 }
